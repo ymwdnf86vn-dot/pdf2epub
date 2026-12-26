@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF para EPUB</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f4ef; --card: #fff; --fg: #22201c; --muted: #6b665c; --line: #d9d4c8; --accent: #1f6f5c; --on-accent: #fff; --error: #a32d1f; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #171613; --card: #211f1b; --fg: #ece8de; --muted: #a29c8f; --line: #3a372f; --accent: #5fc2a6; --on-accent: #0d211c; --error: #ff9a8a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 520px; margin: 0 auto; }
+  h1 { font: 700 28px/1.2 Georgia, serif; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: var(--muted); }
+  .drop { display: block; border: 2px dashed var(--line); border-radius: 12px; background: var(--card); padding: 28px 16px; text-align: center; cursor: pointer; }
+  .drop:focus-within, .drop:hover { border-color: var(--accent); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  form { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  label.field { display: block; margin-bottom: 12px; font-size: 14px; color: var(--muted); }
+  input[type=text], select { display: block; width: 100%; margin-top: 4px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; }
+  label.check { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  button, a.button { display: block; width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); font: 600 16px system-ui, sans-serif; text-align: center; text-decoration: none; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: wait; }
+  progress { width: 100%; margin-top: 16px; accent-color: var(--accent); }
+  #status { margin: 16px 0 0; min-height: 1.5em; }
+  #status.error { color: var(--error); }
+  #status.done { color: var(--fg); }
+  footer { margin-top: 24px; font-size: 13px; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>PDF para EPUB</h1>
+  <p>O texto passa a se ajustar à tela do e-reader. Tudo é feito neste aparelho: o livro não é enviado a lugar nenhum.</p>
+  <label class="drop">
+    <strong>Escolher o PDF</strong><br>ou arraste o arquivo para cá
+    <input id="file" type="file" accept="application/pdf,.pdf">
+  </label>
+  <form id="options" hidden>
+    <label class="field">Título <input id="title" type="text"></label>
+    <label class="field">Autor <input id="author" type="text"></label>
+    <label class="field">Idioma do livro
+      <select id="language">
+        <option value="pt-BR">Português</option>
+        <option value="en">Inglês</option>
+        <option value="es">Espanhol</option>
+        <option value="fr">Francês</option>
+        <option value="it">Italiano</option>
+        <option value="de">Alemão</option>
+      </select>
+    </label>
+    <label class="check"><input id="cover" type="checkbox" checked> Usar a primeira página como capa</label>
+    <label class="check"><input id="images" type="checkbox" checked> Incluir imagens</label>
+    <label class="check"><input id="furniture" type="checkbox" checked> Remover cabeçalhos, rodapés e números de página</label>
+    <button id="go" type="submit">Converter</button>
+  </form>
+  <progress id="progress" hidden></progress>
+  <p id="status" role="status"></p>
+  <a id="download" class="button" hidden>Baixar EPUB</a>
+  <footer>Funciona com PDFs que têm texto selecionável. Tabelas, fórmulas e gráficos desenhados podem não sair corretamente. Usa pdf.js (Mozilla, Apache 2.0).</footer>
+</main>
+<!-- APP -->
+</body>
+</html>

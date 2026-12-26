@@ -2,6 +2,8 @@
 
 Convert PDF files to nicely structured Markdown and EPUB format with intelligent layout detection.
 
+> 📱 **Sem instalar nada:** [`web/`](web/README.md) has a single-file browser app (in Portuguese) that converts text PDFs to EPUB on your own device.
+
 ## ✨ Features
 
 - 📖 Smart layout detection for books and academic papers
