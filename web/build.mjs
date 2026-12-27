@@ -1,6 +1,14 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 
+// tesseract.js names a language passed as {code, data} after its data instead of its code,
+// so initialising embedded language files fails.
+function fixLanguageName(worker) {
+  const wrong = '"string"==typeof t?t:t.data}';
+  if (!worker.includes(wrong)) throw new Error('tesseract.js changed: review fixLanguageName');
+  return worker.replace(wrong, '"string"==typeof t?t:t.code}');
+}
+
 const { outputFiles } = await build({
   entryPoints: ['src/main.js'],
   bundle: true,
@@ -15,7 +23,11 @@ const { outputFiles } = await build({
     {
       name: 'as-text',
       setup(b) {
-        b.onLoad({ filter: /(worker\.min|\.wasm)\.js$/ }, (args) => ({ contents: readFileSync(args.path, 'utf8'), loader: 'text' }));
+        b.onLoad({ filter: /(worker\.min|\.wasm)\.js$/ }, (args) => {
+          let contents = readFileSync(args.path, 'utf8');
+          if (args.path.endsWith('worker.min.js')) contents = fixLanguageName(contents);
+          return { contents, loader: 'text' };
+        });
       },
     },
   ],

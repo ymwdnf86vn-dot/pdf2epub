@@ -110,7 +110,7 @@ async function run(event) {
         ? $('ocr').checked
           ? 'Não foi possível reconhecer texto neste PDF. A digitalização pode estar ilegível.'
           : 'Este PDF é digitalizado. Marque a opção de OCR e converta de novo.'
-        : `Falha na conversão: ${error.message}`,
+        : `Falha na conversão: ${error.message || error}`,
       'error',
     );
   } finally {

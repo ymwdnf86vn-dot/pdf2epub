@@ -24,22 +24,20 @@ const withTimeout = (promise, ms) =>
 
 export async function startOcr(language) {
   const [code, data] = LANGUAGES[language] || LANGUAGES['pt-BR'];
-  const workerPath = scriptUrl(workerCode);
-  // The library only loads the engine directly when the address ends in "js".
-  const corePath = `${scriptUrl(coreCode)}#.js`;
+  // A page opened from disk cannot make its worker load a second script, so the
+  // engine goes in front of the worker code and the library finds it already there.
+  const workerPath = scriptUrl(`${coreCode}\n;${workerCode}`);
   const size = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1));
   const scheduler = createScheduler();
   const stop = async () => {
     await scheduler.terminate();
     URL.revokeObjectURL(workerPath);
-    URL.revokeObjectURL(corePath);
   };
   try {
     for (let n = 0; n < size; n++) {
       const worker = await withTimeout(
         createWorker([{ code, data: data.slice() }], OEM.LSTM_ONLY, {
           workerPath,
-          corePath,
           workerBlobURL: false,
           cacheMethod: 'none',
         }),

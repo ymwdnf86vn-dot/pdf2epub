@@ -116,7 +116,10 @@ export function removeFurniture(pages, heights, body) {
     }
   });
   return pages.map((lines, p) =>
-    lines.filter((line) => {
+    lines.filter((line, n) => {
+      // Scans and short pages put the number above the usual margin.
+      const outer = (n === 0 && line.y < heights[p] * 0.15) || (n === lines.length - 1 && line.y > heights[p] * 0.75);
+      if (outer && PAGE_NUMBER.test(line.text)) return false;
       if (!inMargin(line, heights[p])) return true;
       if (PAGE_NUMBER.test(line.text)) return false;
       return !(line.size <= body * 1.1 && seen.get(key(line)) >= 3);
@@ -205,7 +208,7 @@ export function buildBlocks(rawPages, { stripFurniture = true } = {}) {
         const level = Math.min(3, headingSizes.indexOf(Math.round(line.size)) + 1);
         const wraps =
           blocks.at(-1)?.type === 'h' && blocks.at(-1).level === level && previous &&
-          previous.page === p && line.y - previous.y < line.size * 2;
+          previous.page === p && line.y - previous.y < line.size * 2.6;
         if (wraps) joinRuns(blocks.at(-1).runs, line.runs, words);
         else blocks.push({ type: 'h', level, page: p, y: line.y, runs: line.runs.map((r) => ({ ...r })) });
         previous = { ...line, page: p, heading: true };
@@ -235,6 +238,8 @@ export function buildBlocks(rawPages, { stripFurniture = true } = {}) {
       previous = { ...line, page: p, marginRight: margin.right };
     }
     flushImages(Infinity);
+    // Text does not run on across a page that is only a picture.
+    if (!lines.length && rawPages[p].images?.some((i) => i.h > rawPages[p].height * 0.8)) previous = null;
   });
   return blocks;
 }

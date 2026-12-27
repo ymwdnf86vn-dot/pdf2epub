@@ -1,6 +1,6 @@
 // Reads text, images, bookmarks and the cover out of a PDF with pdf.js.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { ocrItems } from './ocrlayout.js';
+import { ocrItems, pageTitle } from './ocrlayout.js';
 
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const MAX_IMAGE_SIDE = 1600;
@@ -145,8 +145,9 @@ async function scanPage(page, result, key, images, ocr, withImages) {
     result.ocr = true;
     result.images = [];
     const chars = result.items.reduce((sum, it) => sum + it.str.length, 0);
-    // Next to no text means an illustration: keep the page as a picture.
+    // Next to no text means an illustration or an opening page: keep it as a picture.
     if (chars < 40 && withImages) {
+      result.title = pageTitle(result.items);
       const data = await encodeImage({ width: canvas.width, height: canvas.height, bitmap: canvas });
       images.set(key, { name: `pagina-${key.split(':')[1]}.jpg`, type: 'image/jpeg', data });
       result.items = [];
@@ -255,10 +256,15 @@ export async function readPdf(document_, { withImages, withCover, ocr = null, si
   }
   await Promise.all(queue);
   signal?.throwIfAborted();
+  let outline = await readOutline(document_);
+  // Scans have no bookmarks: use the opening pages. The first few are the book's own title pages.
+  if (outline.length < 2) {
+    outline = pages.flatMap((p, n) => (p.title && n >= 5 ? [{ title: p.title, page: n, y: 0 }] : []));
+  }
   return {
     pages,
     images,
-    outline: await readOutline(document_),
+    outline,
     cover: withCover ? await renderCover(document_) : null,
   };
 }
