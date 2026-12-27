@@ -1,5 +1,6 @@
 // Reads text, images, bookmarks and the cover out of a PDF with pdf.js.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { ocrItems } from './ocrlayout.js';
 
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const MAX_IMAGE_SIDE = 1600;
@@ -110,7 +111,52 @@ function fontStyle(page, name, cache) {
   return cache.get(name);
 }
 
-async function readPage(document_, number, images, withImages) {
+async function renderPage(page, side) {
+  const base = page.getViewport({ scale: 1 });
+  const scale = side / Math.max(base.width, base.height);
+  const viewport = page.getViewport({ scale });
+  const canvas = newCanvas(Math.round(viewport.width), Math.round(viewport.height));
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  return { canvas, scale };
+}
+
+function isBlank(canvas) {
+  const small = newCanvas(100, 140);
+  const context = small.getContext('2d');
+  context.drawImage(canvas, 0, 0, small.width, small.height);
+  const { data } = context.getImageData(0, 0, small.width, small.height);
+  let marked = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 600) marked++;
+  return marked < 20;
+}
+
+// Fills in the text of a page that is only a picture. Returns once the page is
+// queued, so several pages can be recognised at the same time.
+async function scanPage(page, result, key, images, ocr, withImages) {
+  // About 300 dpi for a normal book page, which is what Tesseract expects.
+  const { canvas, scale } = await renderPage(page, Math.min(3000, Math.max(...page.view.slice(2)) * (300 / 72)));
+  if (isBlank(canvas)) {
+    result.blank = true;
+    result.images = [];
+    return null;
+  }
+  return ocr.recognize(canvas).then(async (lines) => {
+    result.items = ocrItems(lines, scale);
+    result.ocr = true;
+    result.images = [];
+    const chars = result.items.reduce((sum, it) => sum + it.str.length, 0);
+    // Next to no text means an illustration: keep the page as a picture.
+    if (chars < 40 && withImages) {
+      const data = await encodeImage({ width: canvas.width, height: canvas.height, bitmap: canvas });
+      images.set(key, { name: `pagina-${key.split(':')[1]}.jpg`, type: 'image/jpeg', data });
+      result.items = [];
+      result.images = [{ id: key, x: 0, y: 0, w: result.width, h: result.height }];
+    }
+    canvas.width = canvas.height = 0;
+  });
+}
+
+async function readPage(document_, number, images, withImages, ocr) {
   const page = await document_.getPage(number);
   const viewport = page.getViewport({ scale: 1 });
   const operators = await page.getOperatorList();
@@ -133,8 +179,9 @@ async function readPage(document_, number, images, withImages) {
   }
 
   const placed = [];
-  if (withImages) {
-    const chars = items.reduce((sum, it) => sum + it.str.length, 0);
+  const chars = items.reduce((sum, it) => sum + it.str.trim().length, 0);
+  const needsOcr = ocr && chars < 40;
+  if (withImages && !needsOcr) {
     for (const spot of findImages(operators, viewport)) {
       if (spot.w < 40 || spot.h < 40) continue;
       // A full-page picture behind text is a background or a scan.
@@ -149,8 +196,10 @@ async function readPage(document_, number, images, withImages) {
       placed.push({ id: key, x: spot.x, y: spot.y, w: spot.w, h: spot.h });
     }
   }
+  const result = { width: viewport.width, height: viewport.height, items, images: placed };
+  const pending = needsOcr ? await scanPage(page, result, `scan:${number}`, images, ocr, withImages) : null;
   page.cleanup();
-  return { width: viewport.width, height: viewport.height, items, images: placed };
+  return { result, pending };
 }
 
 async function readOutline(document_) {
@@ -177,10 +226,7 @@ async function readOutline(document_) {
 
 async function renderCover(document_) {
   const page = await document_.getPage(1);
-  const base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: 1200 / Math.max(base.width, base.height) });
-  const canvas = newCanvas(Math.round(viewport.width), Math.round(viewport.height));
-  await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+  const { canvas } = await renderPage(page, 1200);
   return { name: 'capa.jpg', type: 'image/jpeg', data: await toJpeg(canvas) };
 }
 
@@ -190,13 +236,25 @@ export async function openPdf(data, password) {
   return { document_, title: info?.Title?.trim() || '', author: info?.Author?.trim() || '' };
 }
 
-export async function readPdf(document_, { withImages, withCover, onProgress }) {
+export async function readPdf(document_, { withImages, withCover, ocr = null, signal, onProgress }) {
   const images = new Map();
   const pages = [];
+  const queue = new Set();
   for (let n = 1; n <= document_.numPages; n++) {
+    signal?.throwIfAborted();
     onProgress(n, document_.numPages);
-    pages.push(await readPage(document_, n, images, withImages));
+    const { result, pending } = await readPage(document_, n, images, withImages, ocr);
+    pages.push(result);
+    if (pending) {
+      const job = pending.finally(() => queue.delete(job));
+      job.catch(() => {});
+      queue.add(job);
+      // Rendered pages are large: keep only a few waiting in memory.
+      if (queue.size > ocr.size) await Promise.race(queue);
+    }
   }
+  await Promise.all(queue);
+  signal?.throwIfAborted();
   return {
     pages,
     images,

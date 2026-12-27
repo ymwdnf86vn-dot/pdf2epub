@@ -13,8 +13,10 @@ Tudo roda no próprio aparelho: o PDF não é enviado para nenhum servidor.
 
 ## Limitações
 
-- PDFs digitalizados (páginas que são fotos) precisam de OCR antes. Para esses casos,
-  e para livros com muitas tabelas ou fórmulas, use o conversor em Python da raiz do repositório.
+- Páginas digitalizadas são lidas por OCR (Tesseract, embutido no arquivo, funciona sem internet)
+  em português, inglês, espanhol, francês, italiano ou alemão: escolha o idioma certo.
+  Leva alguns segundos por página, o texto pode ter erros e negrito/itálico se perdem.
+- Para livros com muitas tabelas ou fórmulas, use o conversor em Python da raiz do repositório.
 - Gráficos desenhados em vetor não são copiados.
 - A detecção de parágrafos, títulos e colunas é uma estimativa: confira o resultado.
 

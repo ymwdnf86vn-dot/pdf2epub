@@ -1,6 +1,7 @@
 import * as pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import { openPdf, readPdf } from './extract.js';
 import { convert, ScannedPdfError } from './convert.js';
+import { startOcr } from './ocr.js';
 
 // Running the worker code on the page keeps the app a single file that works from disk.
 globalThis.pdfjsWorker = pdfWorker;
@@ -8,6 +9,7 @@ globalThis.pdfjsWorker = pdfWorker;
 const $ = (id) => document.getElementById(id);
 let current = null;
 let url = null;
+let cancel = null;
 
 function status(message, kind = '') {
   $('status').textContent = message;
@@ -22,7 +24,8 @@ function reset() {
 }
 
 async function open(file) {
-  if (!file) return;
+  // A dropped file must not replace the book that is being converted.
+  if (!file || $('file').disabled) return;
   reset();
   current = null;
   $('options').hidden = true;
@@ -56,16 +59,30 @@ async function run(event) {
   reset();
   $('go').disabled = true;
   $('progress').hidden = false;
+  $('file').disabled = true;
+  cancel = new AbortController();
+  $('cancel').hidden = false;
+  let ocr = null;
+  // Stopping the OCR workers leaves their jobs unanswered, so race against the signal.
+  const aborted = new Promise((_, reject) => cancel.signal.addEventListener('abort', () => reject(cancel.signal.reason)));
   try {
-    const content = await readPdf(current.document_, {
+    if ($('ocr').checked) {
+      status('Preparando o reconhecimento de texto…');
+      ocr = await Promise.race([startOcr($('language').value), aborted]);
+    }
+    const started = Date.now();
+    const content = await Promise.race([aborted, readPdf(current.document_, {
+      ocr,
+      signal: cancel.signal,
       withImages: $('images').checked,
       withCover: $('cover').checked,
       onProgress: (n, total) => {
         $('progress').max = total;
         $('progress').value = n;
-        status(`Lendo página ${n} de ${total}…`);
+        const left = Math.round((((Date.now() - started) / (n - 1)) * (total - n + 1)) / 60000);
+        status(`Lendo página ${n} de ${total}…${n > 8 && left >= 1 ? ` Faltam cerca de ${left} min.` : ''}`);
       },
-    });
+    })]);
     status('Montando o EPUB…');
     const meta = {
       title: $('title').value.trim() || current.base,
@@ -81,16 +98,25 @@ async function run(event) {
     const warning = stats.emptyPages
       ? ` Atenção: ${stats.emptyPages} página(s) sem texto ficaram de fora (podem ser digitalizadas ou desenhos).`
       : '';
-    status(`Pronto: ${stats.chapters} capítulo(s), ${stats.images} imagem(ns).${warning}`, 'done');
+    const scanned = stats.ocrPages
+      ? ` ${stats.ocrPages} página(s) lidas por OCR: confira o texto, pois pode haver erros.`
+      : '';
+    status(`Pronto: ${stats.chapters} capítulo(s), ${stats.images} imagem(ns).${scanned}${warning}`, 'done');
   } catch (error) {
+    if (cancel.signal.aborted) return status('Conversão cancelada.');
     console.error(error);
     status(
       error instanceof ScannedPdfError
-        ? 'Este PDF é digitalizado (as páginas são fotos, sem texto). É preciso passar um OCR nele antes de converter.'
+        ? $('ocr').checked
+          ? 'Não foi possível reconhecer texto neste PDF. A digitalização pode estar ilegível.'
+          : 'Este PDF é digitalizado. Marque a opção de OCR e converta de novo.'
         : `Falha na conversão: ${error.message}`,
       'error',
     );
   } finally {
+    await ocr?.stop();
+    $('cancel').hidden = true;
+    $('file').disabled = false;
     $('go').disabled = false;
     $('progress').hidden = true;
   }
@@ -98,6 +124,7 @@ async function run(event) {
 
 $('file').addEventListener('change', (e) => open(e.target.files[0]));
 $('options').addEventListener('submit', run);
+$('cancel').addEventListener('click', () => cancel?.abort());
 for (const type of ['dragover', 'drop']) {
   document.addEventListener(type, (e) => {
     e.preventDefault();

@@ -53,12 +53,14 @@
     <label class="check"><input id="cover" type="checkbox" checked> Usar a primeira página como capa</label>
     <label class="check"><input id="images" type="checkbox" checked> Incluir imagens</label>
     <label class="check"><input id="furniture" type="checkbox" checked> Remover cabeçalhos, rodapés e números de página</label>
+    <label class="check"><input id="ocr" type="checkbox" checked> Ler páginas digitalizadas (OCR, bem mais lento)</label>
     <button id="go" type="submit">Converter</button>
   </form>
   <progress id="progress" hidden></progress>
+  <button id="cancel" type="button" hidden>Cancelar</button>
   <p id="status" role="status"></p>
   <a id="download" class="button" hidden>Baixar EPUB</a>
-  <footer>Funciona com PDFs que têm texto selecionável. Tabelas, fórmulas e gráficos desenhados podem não sair corretamente. Usa pdf.js (Mozilla, Apache 2.0).</footer>
+  <footer>Em páginas digitalizadas o texto é reconhecido por OCR e pode ter erros. Tabelas, fórmulas e gráficos desenhados podem não sair corretamente. Usa pdf.js e Tesseract (Apache 2.0).</footer>
 </main>
 <!-- APP -->
 </body>

@@ -9,6 +9,16 @@ const { outputFiles } = await build({
   charset: 'utf8',
   target: ['es2022', 'safari16'],
   legalComments: 'inline',
+  // The OCR engine and worker are embedded as text, the language data as bytes.
+  loader: { '.gz': 'binary' },
+  plugins: [
+    {
+      name: 'as-text',
+      setup(b) {
+        b.onLoad({ filter: /(worker\.min|\.wasm)\.js$/ }, (args) => ({ contents: readFileSync(args.path, 'utf8'), loader: 'text' }));
+      },
+    },
+  ],
   external: ['fs', 'http', 'https', 'url', 'canvas', 'path', 'zlib'],
   write: false,
 });
